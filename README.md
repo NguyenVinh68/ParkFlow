@@ -1,10 +1,38 @@
-# ParkFlow · Trung tâm điều hành bãi đỗ xe
+# 🅿️ ParkFlow – Quản lý bãi đỗ xe
 
-Ứng dụng Windows cho nhân viên, quản trị viên và kiosk tài xế. Cùng mô hình triển khai với VisitFlow: Tkinter/ttk gọi FastAPI nội bộ, xác thực JWT, lưu SQLite. Giao diện chính là bảng điều hành nền tối, hai làn xe mô phỏng, sơ đồ thu nhỏ, lịch sử và cảnh báo. Tự cập nhật tổng quan mỗi 10 giây.
+<p align="center">
+  <strong>Phần mềm desktop cho nhân viên trực cổng, quản trị viên và tài xế</strong><br>
+  Theo dõi từng lượt gửi xe từ lúc chọn chỗ đỗ đến khi thanh toán và trả chỗ.
+</p>
 
-## Mở ứng dụng trên Windows
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/Desktop-Windows-0078D4?logo=windows&logoColor=white" alt="Windows desktop">
+  <img src="https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/Database-SQLite-003B57?logo=sqlite&logoColor=white" alt="SQLite">
+  <img src="https://img.shields.io/badge/Auth-JWT-7A3E9D?logo=jsonwebtokens&logoColor=white" alt="JWT">
+</p>
 
-**Nâng cấp từ bản Python trước:** đóng cửa sổ nhân viên và kiosk, sao lưu thư mục `data`, rồi chép các tệp trong thư mục ParkFlow của gói mới vào thư mục ứng dụng đang dùng. Giữ lại `data` và `.venv` hiện có. Mở lại bằng `Mo-ParkFlow.cmd`. Hai ảnh làn xe minh họa được đóng gói sẵn trong `parkflow/assets`. Sơ đồ chi tiết cho phép lọc loại xe, lọc trạng thái, bấm ô trống để cấp vé hoặc bấm ô có xe để mở vé.
+## 📖 Giới thiệu
+
+ParkFlow có hai cửa sổ dùng chung dữ liệu trên Windows. Tài xế gửi yêu cầu ở kiosk. Nhân viên duyệt yêu cầu, chọn chỗ trên sơ đồ và cấp vé QR. Khi xe ra, nhân viên quét vé để chốt phí. Nếu thanh toán mô phỏng gặp lỗi, vé vẫn mở và chỗ đỗ được giữ cho đến khi thu phí thành công.
+
+[Tải mã nguồn Windows](https://github.com/NguyenVinh68/ParkFlow/archive/refs/heads/main.zip) · [Cài đặt](#cài-đặt-trên-windows) · [Chạy thử](#chạy-thử-một-lượt) · [Kiểm thử](#kiểm-thử)
+
+## ✨ Tính năng
+
+| Màn hình | Thao tác |
+| --- | --- |
+| Tổng quan và sơ đồ | Theo dõi hai làn mô phỏng, lịch sử xe và chỗ trống. Lọc theo loại xe hoặc trạng thái rồi chọn một ô để cấp hoặc xem vé. |
+| Phương tiện và vé | Tra theo biển số, quét mã bằng webcam hoặc đầu đọc USB, nhập mã thủ công và lưu vé QR dưới dạng PNG. |
+| Vé tháng và thu phí | Bán, gia hạn vé tháng, chốt phí theo thời gian gửi và thử lại giao dịch. |
+| Quản trị | Quản lý tài khoản, cấu hình bãi, biểu phí và vị trí đỗ. Xem doanh thu theo ngày Việt Nam và xuất CSV. |
+
+## 🧰 Công nghệ
+
+Tkinter/ttk hiển thị giao diện. FastAPI chạy trên máy Windows, xử lý nghiệp vụ và phân quyền bằng JWT. SQLite lưu lượt gửi, vé và thanh toán. OpenCV phục vụ quét QR bằng webcam. Hai ảnh làn xe, barrier và thanh toán dùng để mô phỏng. Có thể chạy thử toàn bộ quy trình bằng bàn phím.
+
+## Cài đặt trên Windows
 
 1. Giải nén **toàn bộ** ZIP vào thư mục có quyền ghi. Cài Python 3.10 trở lên có Tkinter và thêm Python vào PATH.
 2. Nhấp đúp **Mo-ParkFlow.cmd**. Lần đầu cần Internet để cài thư viện vào môi trường riêng `.venv`. Đợi cửa sổ desktop xuất hiện.
@@ -18,6 +46,8 @@ Lệnh PowerShell tương ứng:
 .\run.ps1
 .\run.ps1 -Kiosk
 ```
+
+**Khi nâng cấp**, đóng ứng dụng và kiosk, sao lưu thư mục `data`, rồi cập nhật mã nguồn trong thư mục cài đặt hiện tại. Giữ lại `data` và `.venv`. Nếu API dừng lúc khởi động, xem `data/api.log`.
 
 ## Chạy thử một lượt
 
@@ -44,25 +74,28 @@ Bãi ban đầu có 12 chỗ ô tô và 8 chỗ xe máy. Giá mẫu 15.000 đồ
 
 Cơ sở dữ liệu tạo ở `data/parkflow.sqlite3`, có thể đổi bằng biến `PARKFLOW_DB` trước khi khởi động API. Bản Python dùng cơ sở dữ liệu riêng với bản C# đã phát hành. Mã QR chứa mã ngẫu nhiên của lượt gửi. Hai khung tổng quan minh họa làn; webcam thật chỉ mở khi nhân viên chọn quét QR. Thanh toán và barrier là mô phỏng. Dữ liệu triển khai, khóa ký và mật khẩu không nằm trong gói mã nguồn.
 
-## Cấu trúc và kiểm thử
+## 🗂️ Cấu trúc dự án
 
-```text
-parkflow/backend.py    FastAPI, phân quyền, giao dịch, phí và sự kiện
-parkflow/desktop.py    Tkinter cho nhân viên và kiosk, QR, webcam và CSV
-parkflow/schema.sql    Bảng, khóa ngoại và ràng buộc chống trùng
-tests/test_flow.py     Kiểm thử API qua ASGI, QR, nghiệp vụ và giao diện Tkinter
-run.ps1                Tạo môi trường, khởi động API cùng desktop hoặc kiosk
-```
+| Tệp | Nội dung |
+| --- | --- |
+| `launcher.py` | Chuẩn bị môi trường Python, tìm cổng trống và khởi động ứng dụng |
+| `parkflow/desktop.py` | Giao diện nhân viên, quản trị và kiosk |
+| `parkflow/backend.py` | API, phân quyền và nghiệp vụ gửi xe |
+| `parkflow/schema.sql` | Cấu trúc dữ liệu SQLite và ràng buộc |
+| `tests/` | Kiểm thử luồng gửi xe, API và giao diện |
 
-Sau khi chạy lần đầu:
+## Kiểm thử
+
+Sau lần khởi động đầu tiên, chạy lệnh sau trong thư mục dự án. Bộ kiểm thử dùng cơ sở dữ liệu SQLite tạm.
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Bộ kiểm thử sử dụng SQLite tạm, không ghi vào dữ liệu vận hành. Để phát triển hoặc theo dõi log, có thể chạy API độc lập bằng `python -m uvicorn parkflow.backend:app --host 127.0.0.1 --port 8766` rồi chạy `python -m parkflow.desktop` trong môi trường đã cài thư viện. Màn hình kiosk dùng tham số `--kiosk`.
+Khi phát triển, có thể chạy API riêng bằng `python -m uvicorn parkflow.backend:app --host 127.0.0.1 --port 8766` và mở giao diện bằng `python -m parkflow.desktop` trong môi trường đã cài thư viện. Thêm `--kiosk` để mở màn hình tài xế.
 
+[Báo cáo rà soát và các thay đổi sau kiểm thử](REVIEW.md)
 
-## Đánh giá và nâng cấp
+## 👤 Tác giả
 
-Xem [REVIEW.md](REVIEW.md) để đọc các lỗi, cách sửa và chức năng bàn giao ca. Khi nâng cấp, cập nhật cả launcher.py và thư mục parkflow.
+[Nguyễn Quang Vinh](https://github.com/NguyenVinh68)
