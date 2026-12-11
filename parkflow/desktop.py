@@ -15,6 +15,9 @@ from PIL import Image, ImageTk
 
 URL=os.environ.get("PARKFLOW_API_URL","http://127.0.0.1:8766").rstrip("/")
 from .visuals import BG, SIDEBAR, PANEL, ALT, FG, MUTED, TEAL, LINE, GOLD, BLUE, brand, card, rounded_button, button_style, lane_image, slot_status, mini_map
+from .motion import JourneyScene, AmbientLot, Stepper, ArrivalCheck, typewriter, fade_text, underline, animate, blend
+from .story import narrate
+import time
 VN=timezone(timedelta(hours=7))
 def stamp(t): return datetime.fromtimestamp(t,VN).strftime("%d/%m/%Y %H:%M") if t is not None else "—"
 def today(): return datetime.now(VN).date()
@@ -88,7 +91,13 @@ class App:
         if self.job: self.root.after_cancel(self.job);self.job=None
         self.api.token="";self.role="";clear(self.root)
         first=self.api.call("/health")["setup"]
-        box=card(self.root);box.configure(padding=(34,32));box.place(relx=.5,rely=.5,anchor="center")
+        lot=AmbientLot(self.root);lot.place(relx=0,rely=0,relwidth=1,relheight=1)
+        lot.caption("kicker",.07,-62,("Segoe UI",9,"bold"),TEAL)("CA TRỰC MỚI")
+        title=lot.caption("title",.07,-24,("Segoe UI",24,"bold"),FG)
+        lead=lot.caption("lead",.07,30,("Segoe UI",11),MUTED,400)
+        typewriter(lot,"Mỗi lượt gửi xe là một câu chuyện.",28,setter=title)
+        typewriter(lot,"Tài xế đến cổng, nhận vé, tìm chỗ đỗ rồi rời bãi. Bạn là người giữ cho câu chuyện ấy trôi chảy.",14,delay=1100,setter=lead)
+        box=card(self.root);box.configure(padding=(34,32));box.place(relx=.72,rely=.5,anchor="center")
         brand(box).pack(anchor="w",pady=(0,10))
         text(box,"Khởi tạo quản trị viên" if first else "Đăng nhập ca làm việc",15,bold=True).pack(anchor="w",pady=12)
         vals=[]
@@ -125,6 +134,7 @@ class App:
         self.crumb=text(top,"",9,MUTED);self.crumb.pack(side="left")
         self.lots=ttk.Combobox(top,state="readonly",width=20);self.lots.pack(side="right")
         self.heading=text(outer,"",20,bold=True);self.heading.pack(anchor="w")
+        self.rule=underline(outer);self.rule.pack(anchor="w",pady=(1,2))
         self.update_lots();self.lots.bind("<<ComboboxSelected>>",lambda _:self.render(self.page))
         self.toolbar=tk.Frame(outer,bg=BG);self.toolbar.pack(fill="x",pady=(3,7))
         self.body=tk.Frame(outer,bg=BG);self.body.pack(fill="both",expand=True)
@@ -139,7 +149,10 @@ class App:
         self.page=name;self.lid=self.lot_ids[self.lots.get()]
         resource="overview" if name=="Tổng quan" else "state"
         self.state=loaded if loaded is not None else self.api.call(f"/api/lots/{self.lid}/{resource}")
-        clear(self.toolbar);clear(self.body);self.heading.config(text="Trung tâm điều hành" if name=="Tổng quan" else name)
+        clear(self.toolbar);clear(self.body)
+        heading="Trung tâm điều hành" if name=="Tổng quan" else name
+        if heading!=self.heading.cget("text"):
+            self.heading.config(text=heading);fade_text(self.heading,BG,FG,360);self.rule.replay()
         self.crumb.config(text="ParkFlow   /   "+name)
         for title,(item,bar) in self.nav.items():
             item.config(bg=ALT if title==name else SIDEBAR,fg=TEAL if title==name else FG)
@@ -216,22 +229,29 @@ class App:
         state=self.state;spots=state["spots"]
         occupied=sum(bool(s["ticket"]) for s in spots);paused=sum(s["disabled"] for s in spots)
         free=len(spots)-occupied-paused;usable=len(spots)-paused
-        self.updated=text(self.toolbar,"Cập nhật lúc "+datetime.now(VN).strftime("%H:%M:%S"),9,MUTED)
-        self.updated.pack(side="left")
+        story=narrate(state,self.role)
+        line=text(self.toolbar,"",11,FG);line.pack(side="left")
+        if story!=getattr(self,"last_story",None):typewriter(line,story,16)
+        else:line.config(text=story)
+        self.last_story=story
         button(self.toolbar,"Mô phỏng phí",self.simulate).pack(side="right")
-        status=tk.Frame(self.body,bg=BG);status.pack(fill="x",pady=(0,6))
-        meters=[("Xe đang gửi",str(occupied),"Tổng "+str(len(spots))+" vị trí",BLUE),("Chỗ còn trống",str(free),str(paused)+" tạm ngừng",TEAL),
-                ("Tỷ lệ lấp đầy",f"{round(100*occupied/usable) if usable else 0}%","Trên chỗ hoạt động",GOLD)]
+        self.updated=text(self.toolbar,"Cập nhật lúc "+datetime.now(VN).strftime("%H:%M:%S"),9,MUTED)
+        self.updated.pack(side="right",padx=8)
+        rate=round(100*occupied/usable) if usable else 0
         if self.role=="admin":
             receipts=state["receipts"]
-            meters.append(("Doanh thu hôm nay",cash(receipts["total"]),str(receipts["n"])+" giao dịch",FG))
-        else:meters.append(("Yêu cầu chờ",str(state["request_count"]),"Từ kiosk tài xế",FG))
-        for i,(title,value,detail,color) in enumerate(meters):
-            status.columnconfigure(i,weight=1,uniform="kpi")
-            tile=card(status);tile.grid(row=0,column=i,sticky="nsew",padx=(0,5) if i<3 else 0)
-            text(tile,title,9,MUTED).pack(anchor="w",padx=11,pady=(5,0))
-            text(tile,value,18,color,True).pack(anchor="w",padx=11)
-            text(tile,detail,8,MUTED).pack(anchor="w",padx=11,pady=(0,5))
+            finale=dict(title="Thanh toán & rời bãi",value=receipts["total"],fmt=cash,detail=f'{receipts["n"]} giao dịch hôm nay',action=self.scan)
+        else:finale=dict(title="Thanh toán & rời bãi",value=None,detail="Quét vé · chốt phí · mở barrier",action=self.scan)
+        chapters=[dict(title="Tài xế đến kiosk",value=state["request_count"],fmt=lambda n:f"{n} yêu cầu",detail="đang chờ duyệt",action=lambda:self.render("Yêu cầu kiosk")),
+                  dict(title="Nhận vé QR",value=free,fmt=lambda n:f"{n} chỗ trống",detail=f"{paused} chỗ tạm ngừng",action=self.entry),
+                  dict(title="Tìm chỗ đỗ",value=occupied,fmt=lambda n:f"{n} xe đang đỗ",detail=f"Lấp đầy {rate}% chỗ hoạt động",action=lambda:self.render("Sơ đồ vị trí")),
+                  finale]
+        if not hasattr(self,"story_clock"):self.story_clock=time.perf_counter()
+        journey=card(self.body,padding=(6,4));journey.pack(fill="x",pady=(0,6))
+        scene=JourneyScene(journey,chapters,self.story_clock,getattr(self,"story_values",{}).get(self.lid))
+        scene.pack(fill="x")
+        self.story_values=getattr(self,"story_values",{})
+        self.story_values[self.lid]={i:c["value"] for i,c in enumerate(chapters) if c["value"] is not None}
         zone=tk.Frame(self.body,bg=BG);zone.pack(fill="both",expand=True)
         zone.columnconfigure(0,weight=2,uniform="col");zone.columnconfigure(1,weight=1,uniform="col")
         zone.rowconfigure(0,weight=3,uniform="line");zone.rowconfigure(1,weight=2,uniform="line")
@@ -347,7 +367,14 @@ class App:
         win=tk.Toplevel(self.root);win.title("Vé điện tử ParkFlow");win.configure(bg=PANEL,padx=16,pady=14)
         text(win,t["plate"]+"   ·   "+t["position"],15,bold=True).pack()
         qr=qrcode.make("PF:"+tid).convert("RGB");photo=ImageTk.PhotoImage(qr.resize((230,230),Image.Resampling.NEAREST))
-        label=tk.Label(win,image=photo);label.image=photo;label.pack(pady=8)
+        sheet=tk.Canvas(win,width=230,height=230,bg=PANEL,highlightthickness=0);sheet.image=photo;sheet.pack(pady=8)
+        sheet.create_image(0,0,anchor="nw",image=photo)
+        cover=sheet.create_rectangle(0,0,230,230,fill=PANEL,outline="")
+        beam=sheet.create_line(0,0,230,0,fill=TEAL,width=3)
+        def scan_line(t):
+            y=230*t;sheet.coords(cover,0,y,230,230);sheet.coords(beam,0,y,230,y)
+            if t>=1:sheet.delete(beam)
+        animate(sheet,700,scan_line)
         code=ttk.Entry(win,width=36);code.insert(0,tid);code.configure(state="readonly");code.pack()
         for s in ["Vào "+stamp(t["entered"]),("Vé tháng bao phí" if t["covered"] else cash(t["rate"])+"/giờ"),"Giờ ra "+stamp(t["exited"])]:
             text(win,s).pack(anchor="w")
@@ -472,14 +499,20 @@ class App:
     def kiosk(self):
         self.root.attributes("-fullscreen",True);self.root.bind("<Escape>",lambda _:self.root.destroy())
         p=card(self.root);p.configure(padding=(40,30));p.place(relx=.5,rely=.5,anchor="center")
-        brand(p).pack(anchor="w");text(p,"Đăng ký xe vào bãi",23,bold=True).pack(pady=15)
+        brand(p).pack(anchor="w");text(p,"Xin chào! Hãy bắt đầu lượt gửi xe",21,bold=True).pack(anchor="w",pady=(15,8))
+        steps=Stepper(p,["Chọn bãi","Biển số","Loại xe","Chờ cấp vé"]);steps.pack(pady=(0,10))
         lots={x["name"]:x["id"] for x in self.api.call("/api/kiosk/lots")}
+        text(p,"Bãi đỗ",color=MUTED).pack(anchor="w",pady=(0,2))
         box=ttk.Combobox(p,values=list(lots),state="readonly",width=34);box.current(0);box.pack(fill="x")
         text(p,"Biển số xe",color=MUTED).pack(anchor="w",pady=(12,2));plate=ttk.Entry(p);plate.pack(fill="x");plate.focus_set()
-        kind=ttk.Combobox(p,values=["Ô tô","Xe máy"],state="readonly");kind.current(0);kind.pack(fill="x",pady=10)
-        status=text(p,"",10,TEAL);status.pack(fill="x")
+        text(p,"Loại xe",color=MUTED).pack(anchor="w",pady=(12,2))
+        kind=ttk.Combobox(p,values=["Ô tô","Xe máy"],state="readonly");kind.current(0);kind.pack(fill="x",pady=(0,10))
+        for widget,index in ((box,0),(plate,1),(kind,2)):widget.bind("<FocusIn>",lambda _,i=index:steps.go(i),add="+")
+        scene=ArrivalCheck(p);scene.pack(pady=(0,4))
+        status=text(p,"",11,TEAL,True);status.pack(fill="x")
         def submit():
             r=self.api.call("/api/kiosk/requests",dict(lot=lots[box.get()],plate=plate.get(),kind=kind.get()))
+            steps.go(3);scene.play()
             status.config(text=f'Yêu cầu #{r["id"]} đã gửi. Vui lòng chờ nhân viên cấp vé.');plate.delete(0,"end")
         button(p,"Gửi yêu cầu vào bãi",submit,True).pack(fill="x");text(p,"Esc để đóng kiosk",9,MUTED).pack(anchor="w",pady=6)
 
