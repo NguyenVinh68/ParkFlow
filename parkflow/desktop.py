@@ -18,6 +18,7 @@ from .visuals import BG, SIDEBAR, PANEL, ALT, FG, MUTED, TEAL, LINE, GOLD, BLUE,
 from .motion import JourneyScene, AmbientLot, Stepper, ArrivalCheck, typewriter, fade_text, underline, animate, blend
 from .story import narrate
 import time
+from .camera import CameraScanner, decode_qr, open_webcam, ticket_qr
 VN=timezone(timedelta(hours=7))
 def stamp(t): return datetime.fromtimestamp(t,VN).strftime("%d/%m/%Y %H:%M") if t is not None else "—"
 def today(): return datetime.now(VN).date()
@@ -67,8 +68,11 @@ def form(parent,title,fields,submit):
     win.bind("<Return>",lambda _:save());return win
 
 class App:
+    open_camera=staticmethod(open_webcam)  # test thay bằng camera giả; ứng dụng thật chỉ mở khi bấm Dùng webcam
+    decode_ticket=staticmethod(ticket_qr)
+    CAMERA_STALL=5.0  # giây không có phản hồi nào từ camera (kể cả khung lỗi) thì coi camera bị treo
     def __init__(self,root,kiosk=False,api=None):
-        self.root=root;self.api=api or API();self.role="";self.job=None;self.page="";self.camera=None
+        self.root=root;self.api=api or API();self.role="";self.job=None;self.page="";self.scanners=set()
         root.title("ParkFlow • "+("Kiosk tài xế" if kiosk else "Điều hành bãi đỗ"))
         root.configure(bg=BG);root.geometry("1240x750");root.minsize(900,570)
         root.report_callback_exception=self.handle_error
@@ -395,35 +399,71 @@ class App:
     def scan(self):
         win=tk.Toplevel(self.root);win.title("Quét vé xe ra");win.configure(bg=PANEL,padx=15,pady=15)
         text(win,"Quét bằng đầu đọc USB hoặc nhập mã vé").pack();entry=ttk.Entry(win,width=40);entry.pack(pady=7);entry.focus_set()
-        cap=None;job=None
+        scanner=None;job=None;rejected={}
+        def stop_camera():
+            nonlocal scanner,job
+            if job:
+                try:win.after_cancel(job)
+                except tk.TclError:pass
+                job=None
+            # Giữ scanner đã dừng trong self.scanners đến khi luồng kết thúc để shutdown() còn chờ camera giải phóng.
+            if scanner is not None:scanner.stop();scanner=None
         def close():
-            nonlocal cap,job
-            if job:win.after_cancel(job);job=None
-            if cap is not None:cap.release();cap=None
-            win.destroy()
+            stop_camera();win.destroy()
+        # Đóng cửa sổ chính cũng hủy cửa sổ quét mà không qua close(): <Destroy> bảo đảm camera và vòng hỏi được dừng.
+        # So theo tên: khi cả cây bị hủy, tkinter không tra lại được đối tượng nên e.widget chỉ còn là chuỗi tên.
+        win.bind("<Destroy>",lambda e:stop_camera() if str(e.widget)==str(win) else None,add="+")
         def accept(value):
             tid=value.strip().removeprefix("PF:");self.api.call("/api/tickets/"+tid);close();self.ticket(tid)
-        entry.bind("<Return>",lambda _:accept(entry.get()));button(win,"Mở vé",lambda:accept(entry.get())).pack(fill="x")
+        def typed(_=None):
+            # Đầu đọc USB dạng bàn phím gõ mã rồi Enter vào ô này. Vé bị từ chối thì giữ chữ và chọn hết: người gõ tay
+            # sửa được, còn lần quét USB tiếp theo gõ đè thay vì nối vào mã cũ.
+            try:accept(entry.get())
+            except BaseException:
+                if entry.winfo_exists():entry.selection_range(0,"end");entry.icursor("end");entry.focus_set()
+                raise
+        entry.bind("<Return>",typed);button(win,"Mở vé",typed).pack(fill="x")
         preview=tk.Label(win,bg=PANEL);preview.pack()
-        def webcam():
-            nonlocal cap,job
-            import cv2
-            if cap is not None:return
-            cap=cv2.VideoCapture(0)
-            if not cap.isOpened():cap.release();cap=None;raise ValueError("Không mở được webcam. Có thể dùng USB hoặc nhập mã vé.")
-            detector=cv2.QRCodeDetector()
-            def frame():
-                nonlocal job
-                ok,image=cap.read()
-                if not ok:close();raise ValueError("Mất tín hiệu camera.")
-                value,_,_=detector.detectAndDecode(image)
-                if value.startswith("PF:"):
+        status=text(win,"",9,MUTED);status.pack(fill="x")
+        def poll():
+            nonlocal job
+            job=None
+            current=scanner
+            if current is None:return
+            image,events=current.poll()
+            if image is not None:
+                pic=ImageTk.PhotoImage(Image.fromarray(image),master=win);preview.configure(image=pic);preview.image=pic
+            for kind,value in events:
+                if kind=="opened":status.config(text="Camera đã sẵn sàng. Đưa mã QR của vé vào khung.")
+                elif kind=="error":stop_camera();status.config(text=value);return
+                elif kind=="code" and time.monotonic()-rejected.get(value,-10)>=3:
                     try:accept(value);return
-                    except ValueError:pass
-                pic=ImageTk.PhotoImage(Image.fromarray(cv2.cvtColor(cv2.resize(image,(400,280)),cv2.COLOR_BGR2RGB)))
-                preview.configure(image=pic);preview.image=pic;job=win.after(80,frame)
-            frame()
+                    except ValueError as exc:
+                        # Vé không tồn tại hoặc sai: báo ngay, không gọi lại API cho cùng mã trong 3 giây, camera vẫn quét.
+                        rejected[value]=time.monotonic();status.config(text="Không mở được vé vừa quét: "+str(exc))
+                    except BaseException:
+                        # Phiên hết hạn, mất kết nối API…: tắt camera rồi để handle_error báo lỗi, không để camera chạy mồ côi.
+                        stop_camera();raise
+            if current.alive() and time.monotonic()-current.last_activity>self.CAMERA_STALL:
+                stop_camera();status.config(text="Camera không phản hồi. Có thể dùng USB hoặc nhập mã vé.");return
+            if current.alive() or events:job=win.after(50,poll)
+            else:stop_camera()
+        def webcam():
+            nonlocal scanner
+            if scanner is not None:return
+            self.scanners={s for s in self.scanners if s.alive()}
+            scanner=CameraScanner(open_camera=self.open_camera,decode=self.decode_ticket).start();self.scanners.add(scanner)
+            status.config(text="Đang mở camera…");poll()
         button(win,"Dùng webcam",webcam).pack(fill="x");win.protocol("WM_DELETE_WINDOW",close)
+        win.entry,win.status=entry,status
+        return win
+    def shutdown(self,timeout=2.0):
+        """Gọi sau mainloop: dừng mọi camera và chờ có giới hạn để camera được giải phóng. Luồng camera là daemon nên
+        một driver treo cũng không giữ tiến trình lại."""
+        scanners=list(self.scanners);self.scanners.clear()
+        for s in scanners:s.stop()
+        deadline=time.monotonic()+timeout
+        return all(s.join(max(0,deadline-time.monotonic())) for s in scanners)
     def history(self):
         query=tk.StringVar();search_box=ttk.Entry(self.toolbar,textvariable=query,width=18);search_box.pack(side="left")
         status=ttk.Combobox(self.toolbar,state="readonly",values=TICKET_FILTERS,width=13);status.current(0);status.pack(side="left")
@@ -519,6 +559,8 @@ class App:
 if __name__=="__main__":
     parser=argparse.ArgumentParser();parser.add_argument("--kiosk",action="store_true");args=parser.parse_args()
     root=tk.Tk()
-    try:App(root,args.kiosk);root.mainloop()
+    app=None
+    try:app=App(root,args.kiosk);root.mainloop()
     except (ValueError,requests.RequestException) as exc:messagebox.showerror("ParkFlow",str(exc));root.destroy()
-
+    finally:
+        if app is not None:app.shutdown()

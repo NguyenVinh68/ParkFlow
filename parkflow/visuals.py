@@ -27,7 +27,12 @@ def rounded_skin(parent,fill,radius,outline=None,button=False,hover=None):
     if key in cache:return cache[key][0]
     style=ttk.Style(parent)
     element="ParkRound"+str(len(cache))
-    size=2*radius+5
+    # ttk lát (tile) phần giữa và các cạnh của ảnh, không co giãn. Phần giữa 3 px khiến một khung lớn cần
+    # hàng chục nghìn lần vẽ mỗi lần vẽ lại (Tổng quan ~4,4 s, kiosk ~6,2 s, cửa sổ bị Windows coi là treo).
+    # Phần giữa 128 px là màu đặc nên hình dạng không đổi, số lần lát giảm khoảng 1.800 lần.
+    # width/height giữ kích thước tối thiểu cũ (2*radius+5) để bố cục không phình theo ảnh lớn hơn.
+    natural=2*radius+5
+    size=natural+128
     def surface(color,edge):
         scale=3
         image=Image.new("RGB",(size*scale,size*scale),outer)
@@ -41,7 +46,7 @@ def rounded_skin(parent,fill,radius,outline=None,button=False,hover=None):
         active=surface(hover or ALT,None);focused=surface(fill,TEAL)
         images.extend((active,focused))
         states=[("disabled",normal),("pressed",active),("focus",focused),("active",active)]
-    style.element_create(element,"image",normal,*states,border=radius+1,sticky="nsew")
+    style.element_create(element,"image",normal,*states,border=radius+1,sticky="nsew",width=natural,height=natural)
     name=element+(".TButton" if button else ".TFrame")
     children=[("Button.padding",{"sticky":"nsew","children":[("Button.label",{"sticky":"nsew"})]})] if button else []
     layout={"sticky":"nsew"}
@@ -165,4 +170,3 @@ def mini_map(parent,spots,on_open):
         revealed[0]=True
     c.bind("<Configure>",paint);c.bind("<Button-1>",lambda e:on_open());c.bind("<Return>",lambda e:on_open())
     return c
-

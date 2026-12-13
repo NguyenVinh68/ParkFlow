@@ -1,17 +1,35 @@
 """Integration tests drive the actual FastAPI ASGI router and a disposable SQLite database."""
 import asyncio
 import csv
+import gc
 import io
 import json
 import os
 from pathlib import Path
 import tempfile
+import time
 import unittest
+import weakref
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 from unittest.mock import patch
 
 from parkflow import backend as api
+
+# Mẫu vé giả lập (cùng định dạng secrets.token_urlsafe(20)) mà cv2.QRCodeDetector mặc định bỏ sót ở ít nhất một
+# dạng ảnh với OpenCV 4.14: ảnh 370 px của nút "Lưu vé QR", ảnh 230 px trên cửa sổ vé, hoặc ảnh vé đó trong khung
+# webcam 640×480. Tìm bằng cách quét 10.000 mã sinh từ random.Random(1..4).
+MISSED_TOKENS=["SGNSp45QtWF1xxjBbBiyNAhcuPg","ZilSXT4lCGsOsrdeMeFrZlvzkRM","cBobMfWru7PpPlKJTHFYpT7CSPg",
+               "_-6NjpoAmxnKJgtXjV4XghYfVHg","BxDRplQV9dczDken0Kd2kEx8oPE","lAOc6th3UICf_QrYDxW8AoUdxto",
+               "XxUxealSZphkjjA-5JRhf9BGitM"]
+def ticket_images(value):
+    """Ba dạng ảnh mà máy quét gặp: PNG đã lưu, ảnh trên cửa sổ vé, và ảnh đó trong một khung webcam có nhiễu."""
+    import cv2,numpy,qrcode
+    from PIL import Image
+    full=qrcode.make(value).convert("RGB");shown=full.resize((230,230),Image.Resampling.NEAREST)
+    frame=numpy.clip(numpy.random.default_rng(7).normal(150,12,(480,640,3)),0,255).astype(numpy.uint8)
+    frame[125:355,205:435]=cv2.cvtColor(numpy.asarray(shown),cv2.COLOR_RGB2BGR)
+    return {"png_370":numpy.asarray(full),"window_230":numpy.asarray(shown),"webcam_640":frame}
 
 class LocalAPI:
     def __init__(self): self.token=""
@@ -32,7 +50,8 @@ class LocalAPI:
         if status>=400:raise ValueError(f"{status}: {result}")
         return result
 
-class Flow(unittest.TestCase):
+class Base(unittest.TestCase):
+    """Dữ liệu thử tách biệt: SQLite tạm, tài khoản owner/staff giả, gọi thẳng ASGI app (không mở cổng mạng)."""
     def setUp(self):
         self.dir=tempfile.TemporaryDirectory();self.addCleanup(self.dir.cleanup)
         self.old=api.DB;api.DB=Path(self.dir.name)/"park.sqlite3";self.addCleanup(setattr,api,"DB",self.old);api.init()
@@ -43,6 +62,32 @@ class Flow(unittest.TestCase):
         staff={"login":"staff","password":"test-password-staff"}
         self.a.call("/api/users",dict(staff,role="staff"));self.s.token=self.s.call("/api/login",staff)["token"]
         self.vehicle=dict(lot=1,plate="30A-123.45",kind="Ô tô")
+    def new_tk(self):
+        """Tạo Tk và hủy nó trên chính luồng đã tạo ra nó khi bài test kết thúc.
+        root.destroy() chưa giải phóng interpreter: App, widget và callback tạo chu trình tham chiếu, còn mỗi
+        lệnh `after` đang chờ giữ callback Python bên trong Tcl. Nếu để GC tự dọn sau này, việc dọn có thể rơi
+        vào luồng phụ (ThreadPoolExecutor của test_simultaneous_spot) và Tcl dừng tiến trình với
+        "Tcl_AsyncDelete: async handler deleted by the wrong thread"."""
+        import tkinter as tk
+        root=tk.Tk();ref=weakref.ref(root)
+        def close():
+            r=ref()
+            if r is not None and self.tk_alive(r):
+                # Hủy hẹn giờ ở tầng Tcl; destroy() sẽ xóa các lệnh Python mà widget đã đăng ký.
+                for job in r.tk.splitlist(r.tk.call("after","info")):r.tk.call("after","cancel",job)
+                r.destroy()
+            del r
+            gc.collect()
+            self.assertIsNone(ref(),"Tk chưa được giải phóng trên luồng chính")
+        self.addCleanup(close)
+        return root
+    @staticmethod
+    def tk_alive(root):
+        """Sai khi chính bài test đã hủy root (ví dụ mô phỏng đóng cửa sổ chính)."""
+        import tkinter as tk
+        try:return bool(int(root.tk.call("winfo","exists",".")))
+        except tk.TclError:return False
+class Flow(Base):
     def test_kiosk_retry_and_full_lot(self):
         first=self.k.call("/api/kiosk/requests",self.vehicle)
         self.assertEqual(first,self.k.call("/api/kiosk/requests",self.vehicle))
@@ -81,8 +126,10 @@ class Flow(unittest.TestCase):
         req=self.k.call("/api/kiosk/requests",self.vehicle)["id"]
         with patch.object(api,"now",return_value=initial):
             t=self.s.call("/api/entry",dict(self.vehicle,spot=3,request_id=req))["id"]
-        image=numpy.asarray(qrcode.make("PF:"+t).convert("RGB"))
-        code=cv2.QRCodeDetector().detectAndDecode(image)[0];self.assertEqual(code,"PF:"+t)
+        from parkflow.desktop import ticket_qr
+        for kind,image in ticket_images("PF:"+t).items():
+            with self.subTest(kind):self.assertEqual(ticket_qr(image),"PF:"+t)
+        code=ticket_qr(ticket_images("PF:"+t)["window_230"])
         path="/api/tickets/"+code[3:];self.assertEqual(self.s.call(path)["position"],"A-03")
         state=self.s.call("/api/lots/1/state");self.assertEqual(state["requests"],[])
         self.assertEqual(self.s.response("/api/entry",dict(self.vehicle,spot=4))[0],409)
@@ -96,6 +143,21 @@ class Flow(unittest.TestCase):
         self.assertEqual([r["amount"] for r in report],[45000])
         self.assertFalse(self.s.call(path)["exited"] is None)
         api.init();self.assertEqual(self.s.call(path)["fee"],45000)
+    def test_qr_reader_samples_wrong_codes_and_blank_images(self):
+        import numpy
+        from parkflow.desktop import decode_qr,ticket_qr
+        for token in MISSED_TOKENS:
+            for kind,image in ticket_images("PF:"+token).items():
+                with self.subTest(token=token,kind=kind):self.assertEqual(ticket_qr(image),"PF:"+token)
+        # QR hợp lệ nhưng không phải vé ParkFlow: đọc được nội dung nhưng máy quét không nhận.
+        for other in ("https://example.test/PF:abc","pf:"+MISSED_TOKENS[0],MISSED_TOKENS[0]):
+            with self.subTest(other=other):
+                image=ticket_images(other)["window_230"]
+                self.assertEqual(decode_qr(image),other);self.assertEqual(ticket_qr(image),"")
+        noise=numpy.random.default_rng(3).integers(0,256,(480,640,3),dtype=numpy.uint8)
+        for name,image in (("trắng",numpy.full((480,640,3),255,numpy.uint8)),("đen",numpy.zeros((480,640),numpy.uint8)),
+                           ("nhiễu",noise),("rỗng",numpy.zeros((0,0,3),numpy.uint8)),("None",None)):
+            with self.subTest(name):self.assertEqual(ticket_qr(image),"")
     def test_simultaneous_spot(self):
         def enter(p):return self.s.response("/api/entry",dict(self.vehicle,spot=2,plate=p))[0]
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -113,7 +175,7 @@ class Flow(unittest.TestCase):
     def test_native_windows(self):
         import tkinter as tk
         from parkflow.desktop import App
-        root=tk.Tk();self.addCleanup(root.destroy);app=App(root,api=self.a)
+        root=self.new_tk();app=App(root,api=self.a)
         self.a.token=self.a.call("/api/login",dict(login="owner",password="test-password-owner"))["token"]
         app.role="admin";app.login="owner";app.shell()
         for page in ("Sơ đồ vị trí","Yêu cầu kiosk","Phương tiện & vé","Vé tháng","Lịch sử","Doanh thu","Cấu hình bãi","Quản trị tài khoản","Tổng quan"):
@@ -128,7 +190,7 @@ class Flow(unittest.TestCase):
         import tkinter as tk
         from threading import Event
         from parkflow.desktop import App
-        root=tk.Tk();self.addCleanup(root.destroy)
+        root=self.new_tk()
         app=App(root,api=self.a)
         self.a.token=self.a.call("/api/login",dict(login="owner",password="test-password-owner"))["token"]
         app.login="owner";app.role="admin";app.shell()
@@ -148,4 +210,3 @@ class Flow(unittest.TestCase):
         root.after_cancel(app.job)
 
 if __name__=="__main__":unittest.main()
-

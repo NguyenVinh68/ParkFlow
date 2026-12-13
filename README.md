@@ -4,7 +4,7 @@
 
 ## Mở ứng dụng trên Windows
 
-**Nâng cấp từ bản Python trước:** đóng cửa sổ nhân viên và kiosk, sao lưu thư mục `data`, rồi chép các tệp trong thư mục ParkFlow của gói mới vào thư mục ứng dụng đang dùng. Giữ lại `data` và `.venv` hiện có. Mở lại bằng `Mo-ParkFlow.cmd`. Hai ảnh làn xe minh họa được đóng gói sẵn trong `parkflow/assets`. Sơ đồ chi tiết cho phép lọc loại xe, lọc trạng thái, bấm ô trống để cấp vé hoặc bấm ô có xe để mở vé.
+Sơ đồ bãi xe cho phép lọc theo loại xe và trạng thái. Chọn ô trống để cấp vé hoặc chọn ô có xe để xem thông tin lượt gửi.
 
 1. Giải nén **toàn bộ** ZIP vào thư mục có quyền ghi. Cài Python 3.10 trở lên có Tkinter và thêm Python vào PATH.
 2. Nhấp đúp **Mo-ParkFlow.cmd**. Lần đầu cần Internet để cài thư viện vào môi trường riêng `.venv`. Đợi cửa sổ desktop xuất hiện.
@@ -24,7 +24,7 @@ Lệnh PowerShell tương ứng:
 - Kiosk: chọn bãi, nhập biển số, chọn ô tô hoặc xe máy, gửi yêu cầu. Màn hình hiển thị số yêu cầu.
 - Nhân viên: mở **Yêu cầu kiosk → Làm mới**, chọn dòng rồi **Duyệt và cấp vé**. Chọn vị trí đúng loại. Chỗ được giữ ngay khi cấp vé. Nhân viên cũng có thể nhập xe trực tiếp trên màn hình Tổng quan.
 - Vé hiển thị QR, mã vé, vị trí, giờ vào và đơn giá. Chọn **Lưu vé QR (PNG)** để lưu bản ảnh.
-- Khi xe ra: chọn **Tra / quét vé ra**. Có thể dùng webcam, đầu đọc QR USB dạng bàn phím hoặc nhập mã thủ công. Trong **Phương tiện & vé** cũng có thể tìm theo biển số.
+- Khi xe ra: chọn **Tra / quét vé ra**. Có thể dùng webcam, đầu đọc QR USB dạng bàn phím hoặc nhập mã thủ công. Camera chạy ở luồng nền nên cửa sổ vẫn phản hồi khi camera mở hoặc đọc chậm; dòng trạng thái báo khi không mở được, mất tín hiệu, camera không phản hồi hoặc vé quét được bị máy chủ từ chối. Trong **Phương tiện & vé** cũng có thể tìm theo biển số.
 - Chọn **Chốt phí xe ra**, thử giao dịch lỗi rồi xác nhận thanh toán mô phỏng. Chỗ được trả sau khi giao dịch thành công. Quét lại vé đã đóng để xem thông tin.
 - Admin xem **Doanh thu** theo ngày Việt Nam và xuất CSV. **Lịch sử** ghi nhân viên, thời gian và xe liên quan cho các sự kiện tại bãi.
 
@@ -50,17 +50,19 @@ JWT có hiệu lực 8 giờ. Khóa/mở tài khoản làm mất hiệu lực c�
 
 Bãi ban đầu có 12 chỗ ô tô và 8 chỗ xe máy. Giá mẫu 15.000 đồng/giờ và 5.000 đồng/giờ. Ô tô gửi đúng 3 giờ thu 45.000 đồng. Mỗi lượt tính tối thiểu một giờ, làm tròn lên. Chốt phí giữ nguyên số tiền khi thanh toán lại. Vé tháng còn hiệu lực lúc vào bao trọn lượt. Mục **Mô phỏng phí** trên tổng quan cho thử số giờ mà không phát sinh giao dịch.
 
-Cơ sở dữ liệu tạo ở `data/parkflow.sqlite3`, có thể đổi bằng biến `PARKFLOW_DB` trước khi khởi động API. Bản Python dùng cơ sở dữ liệu riêng với bản C# đã phát hành. Mã QR chứa mã ngẫu nhiên của lượt gửi. Hai khung tổng quan minh họa làn; webcam thật chỉ mở khi nhân viên chọn quét QR. Thanh toán và barrier là mô phỏng. Dữ liệu triển khai, khóa ký và mật khẩu không nằm trong gói mã nguồn.
+Cơ sở dữ liệu tạo ở `data/parkflow.sqlite3`, có thể đổi bằng biến `PARKFLOW_DB` trước khi khởi động API. Mã QR chứa mã ngẫu nhiên của lượt gửi. Hai khung tổng quan minh họa làn; webcam thật chỉ mở khi nhân viên chọn quét QR. Thanh toán và barrier là mô phỏng. Dữ liệu triển khai, khóa ký và mật khẩu không nằm trong gói mã nguồn.
 
 ## Cấu trúc và kiểm thử
 
 ```text
 parkflow/backend.py    FastAPI, phân quyền, giao dịch, phí và sự kiện
 parkflow/desktop.py    Tkinter cho nhân viên và kiosk, QR, webcam và CSV
+parkflow/camera.py     Luồng nền giữ camera (mở, đọc, giải mã QR, giải phóng); giao diện Tk chỉ hỏi kết quả
 parkflow/motion.py     Hiệu ứng: tween, pha màu, cảnh hành trình, bãi xe nền, stepper kiosk
 parkflow/story.py      Câu dẫn chuyện trên Tổng quan
 parkflow/schema.sql    Bảng, khóa ngoại và ràng buộc chống trùng
 tests/test_flow.py     Kiểm thử API qua ASGI, QR, nghiệp vụ và giao diện Tkinter
+tests/test_camera.py   Màn hình quét với camera giả: chậm, lỗi mở, mất tín hiệu, treo, đóng/mở lại, USB bàn phím
 run.ps1                Tạo môi trường, khởi động API cùng desktop hoặc kiosk
 ```
 
@@ -72,7 +74,6 @@ Sau khi chạy lần đầu:
 
 Bộ kiểm thử sử dụng SQLite tạm, không ghi vào dữ liệu vận hành. Để phát triển hoặc theo dõi log, có thể chạy API độc lập bằng `python -m uvicorn parkflow.backend:app --host 127.0.0.1 --port 8766` rồi chạy `python -m parkflow.desktop` trong môi trường đã cài thư viện. Màn hình kiosk dùng tham số `--kiosk`.
 
+## Kiểm tra tại bãi
 
-## Đánh giá và nâng cấp
-
-Xem [REVIEW.md](REVIEW.md) để đọc các lỗi, cách sửa và chức năng bàn giao ca. Khi nâng cấp, cập nhật cả launcher.py và thư mục parkflow.
+Xem [Kịch bản vận hành và đối soát](REVIEW.md) để thử quy trình từ khi nhận xe đến lúc bàn giao ca. Các bài kiểm thử camera dùng thiết bị mô phỏng. Hãy kiểm tra webcam và đầu đọc QR USB trên máy vận hành trước khi sử dụng.
