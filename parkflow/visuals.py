@@ -135,6 +135,7 @@ def slot_status(s):
 
 def mini_map(parent,spots,on_open):
     c=tk.Canvas(parent,bg="#F4F5EE",width=110,height=62,highlightthickness=0,cursor="hand2",takefocus=1)
+    revealed=[False]
     def paint(e):
         c.delete("all");w,h=e.width,e.height
         if not spots:
@@ -152,8 +153,16 @@ def mini_map(parent,spots,on_open):
             for i,s in enumerate(shown):
                 x=8+(i%cols)*cw;top=y+18+i//cols*ch
                 _,bg,fg=slot_status(s)
-                rounded_shape(c,x,top,max(1,cw-3),max(1,ch-2),6,bg)
-                if ch>11 and cw>23:c.create_text(x+(cw-3)/2,top+ch/2-1,text=s["name"],fill=fg,font=(FACE,8))
+                tile=rounded_shape(c,x,top,max(1,cw-3),max(1,ch-2),6,bg)
+                label=c.create_text(x+(cw-3)/2,top+ch/2-1,text=s["name"],fill=fg,font=(FACE,8)) if ch>11 and cw>23 else None
+                if not revealed[0]:
+                    # Bays switch on one after another, like lights across a lot.
+                    from .motion import animate,blend
+                    c.itemconfig(tile,fill="#F4F5EE")
+                    if label:c.itemconfig(label,fill="#F4F5EE")
+                    animate(c,320,lambda t,a=tile,b=label,f=bg,g=fg:(c.itemconfig(a,fill=blend("#F4F5EE",f,t)),
+                            b and c.itemconfig(b,fill=blend("#F4F5EE",g,t))),delay=60+i*35+gi*120)
+        revealed[0]=True
     c.bind("<Configure>",paint);c.bind("<Button-1>",lambda e:on_open());c.bind("<Return>",lambda e:on_open())
     return c
 
