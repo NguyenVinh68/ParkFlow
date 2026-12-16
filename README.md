@@ -1,4 +1,4 @@
-# 🚗 ParkFlow – Quản lý bãi đỗ xe trên Windows
+# ParkFlow – Quản lý bãi đỗ xe trên Windows
 
 <p align="center">
   <strong>Tiếp nhận xe · Cấp vé QR · Đối soát doanh thu</strong><br>
@@ -6,14 +6,14 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/Desktop-Windows-0078D4" alt="Desktop Windows">
-  <img src="https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white" alt="API FastAPI">
-  <img src="https://img.shields.io/badge/Database-SQLite-003B57?logo=sqlite&logoColor=white" alt="Database SQLite">
-  <img src="https://img.shields.io/badge/Auth-JWT-7A3E9D?logo=jsonwebtokens&logoColor=white" alt="Auth JWT">
+  <img src="https://img.shields.io/badge/API-FastAPI-009688" alt="API FastAPI">
+  <img src="https://img.shields.io/badge/Database-SQLite-003B57" alt="Database SQLite">
+  <img src="https://img.shields.io/badge/Auth-JWT-7A3E9D" alt="Auth JWT">
 </p>
 
-## 📖 Giới thiệu
+## Giới thiệu
 
 ParkFlow giúp nhân viên theo dõi chỗ trống, cấp vé và tính phí cho ô tô, xe máy. Tài xế có thể gửi yêu cầu tại kiosk. Nhân viên chọn vị trí phù hợp, cấp mã QR rồi quét lại khi xe ra.
 
@@ -21,20 +21,20 @@ Màn hình tổng quan cập nhật mỗi 10 giây. Bốn bước từ khi nhậ
 
 > Đây là bản demo chạy trên Windows. Hai làn xe, thanh chắn và thanh toán đều được mô phỏng. Webcam chỉ dùng để đọc vé QR khi nhân viên mở chức năng quét.
 
-## 🧭 Mục lục
+## Mục lục
 
-- [Tính năng](#-tính-năng)
-- [Luồng gửi và nhận xe](#-luồng-gửi-và-nhận-xe)
-- [Công nghệ](#-công-nghệ)
-- [Cấu trúc thư mục](#-cấu-trúc-thư-mục)
-- [Cài đặt và chạy](#-cài-đặt-và-chạy)
-- [Vai trò và quyền truy cập](#-vai-trò-và-quyền-truy-cập)
-- [Cấu hình và an toàn](#-cấu-hình-và-an-toàn)
-- [Kiểm thử](#-kiểm-thử)
-- [Giới hạn hiện tại](#-giới-hạn-hiện-tại)
-- [Tác giả](#-tác-giả)
+- [Tính năng](#tính-năng)
+- [Luồng gửi và nhận xe](#luồng-gửi-và-nhận-xe)
+- [Công nghệ](#công-nghệ)
+- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
+- [Cài đặt và chạy](#cài-đặt-và-chạy)
+- [Vai trò và quyền truy cập](#vai-trò-và-quyền-truy-cập)
+- [Cấu hình và an toàn](#cấu-hình-và-an-toàn)
+- [Kiểm thử](#kiểm-thử)
+- [Giới hạn hiện tại](#giới-hạn-hiện-tại)
+- [Tác giả](#tác-giả)
 
-## ✨ Tính năng
+## Tính năng
 
 | Khu vực | Chức năng |
 | --- | --- |
@@ -47,7 +47,7 @@ Màn hình tổng quan cập nhật mỗi 10 giây. Bốn bước từ khi nhậ
 | Lịch sử và doanh thu | Tra cứu sự kiện, xem doanh thu theo ngày Việt Nam và xuất CSV |
 | Quản trị | Cấu hình bãi, biểu phí, chỗ đỗ, tài khoản và vai trò |
 
-### 🔄 Luồng gửi và nhận xe
+### Luồng gửi và nhận xe
 
 1. Tài xế gửi yêu cầu từ kiosk. Ở màn hình nhân viên, mở **Yêu cầu kiosk**, làm mới danh sách và chọn **Duyệt và cấp vé**.
 2. Chọn một chỗ trống đúng loại xe. Khi cấp vé thành công, chỗ chuyển sang trạng thái có xe. Chọn **Lưu vé QR (PNG)** nếu cần bản ảnh.
@@ -57,7 +57,7 @@ Màn hình tổng quan cập nhật mỗi 10 giây. Bốn bước từ khi nhậ
 
 **Ví dụ tính phí** · Bãi mẫu có 12 chỗ ô tô với giá 15.000 đồng/giờ và 8 chỗ xe máy với giá 5.000 đồng/giờ. Ô tô vào lúc 08:00, ra lúc 11:00 trả 45.000 đồng. Nếu ra lúc 11:01, phí là 60.000 đồng vì mỗi lượt tính tối thiểu một giờ và làm tròn lên. Vé tháng hợp lệ lúc vào bao trọn lượt. Bạn có thể thử các mốc này ở **Mô phỏng phí** mà không tạo giao dịch.
 
-## 🧰 Công nghệ
+## Công nghệ
 
 - **Python, Tkinter/ttk và Pillow** dựng màn hình nhân viên, kiosk và sơ đồ bãi.
 - **FastAPI, Uvicorn và Requests** kết nối hai giao diện với dịch vụ cục bộ.
@@ -65,7 +65,7 @@ Màn hình tổng quan cập nhật mỗi 10 giây. Bốn bước từ khi nhậ
 - **PyJWT** quản lý phiên đăng nhập và quyền truy cập.
 - **qrcode và OpenCV** tạo vé PNG và đọc mã từ webcam ở luồng nền.
 
-## 🗂 Cấu trúc thư mục
+## Cấu trúc thư mục
 
 ~~~text
 ParkFlow/
@@ -85,7 +85,7 @@ ParkFlow/
 └── REVIEW.md                # Kịch bản kiểm tra tại bãi
 ~~~
 
-## 🚀 Cài đặt và chạy
+## Cài đặt và chạy
 
 ### Yêu cầu
 
@@ -120,7 +120,7 @@ Tạo tài khoản đầu tiên với tên đăng nhập ít nhất 3 ký tự v
 
 Nhấn `Esc` để đóng kiosk. Mở lại từ cùng thư mục để tiếp tục dùng dữ liệu đã tạo.
 
-## 🔐 Vai trò và quyền truy cập
+## Vai trò và quyền truy cập
 
 | Vai trò | Phạm vi |
 |---|---|
@@ -130,14 +130,14 @@ Nhấn `Esc` để đóng kiosk. Mở lại từ cùng thư mục để tiếp t
 
 Phiên JWT có hiệu lực 8 giờ. Khóa, mở lại tài khoản hoặc thay đổi vai trò sẽ làm mất hiệu lực phiên cũ. Quản trị viên không thể tự khóa tài khoản của mình.
 
-## ⚙ Cấu hình và an toàn
+## Cấu hình và an toàn
 
 - Dữ liệu mặc định nằm ở `data/parkflow.sqlite3`. Đặt `PARKFLOW_DB` trước khi mở API để dùng đường dẫn khác. Hai cửa sổ cần dùng cùng cơ sở dữ liệu.
 - Tệp SQLite chứa dữ liệu xe, tài khoản và khóa ký phiên. Hạn chế quyền truy cập và giữ bản sao lưu ở nơi riêng tư.
 - QR chứa mã ngẫu nhiên của lượt gửi. Hãy quản lý ảnh vé và các bản xuất CSV như dữ liệu nội bộ.
 - Đặt `PARKFLOW_REDUCED_MOTION=1` trước khi mở ứng dụng để giảm chuyển động trên máy yếu hoặc khi dùng Remote Desktop.
 
-## 🧪 Kiểm thử
+## Kiểm thử
 
 Sau lần khởi chạy đầu tiên, chạy bộ kiểm thử từ thư mục gốc.
 
@@ -155,13 +155,13 @@ Khi cần theo dõi nhật ký API, có thể chạy riêng dịch vụ trên c�
 
 Ở cửa sổ thứ hai, chạy `.\.venv\Scripts\python.exe -m parkflow.desktop`. Thêm `--kiosk` để mở màn hình tài xế.
 
-## 🧩 Giới hạn hiện tại
+## Giới hạn hiện tại
 
 - Bản này dành cho các cửa sổ dùng chung dịch vụ trên một máy Windows.
 - Chưa tích hợp nhận diện biển số tự động, thanh chắn vật lý hoặc cổng thanh toán thật.
 - Cần thử webcam và đầu đọc QR trên thiết bị thực tế trước khi sử dụng tại bãi.
 
-## 👤 Tác giả
+## Tác giả
 
 **Nguyễn Quang Vinh** · [GitHub](https://github.com/NguyenVinh68)
 
